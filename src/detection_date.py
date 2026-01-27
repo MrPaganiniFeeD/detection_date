@@ -44,11 +44,9 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
     
     print(f"Обработка {len(image_paths)} файлов...")
     for img_path in image_paths:
-        print(img_path.name)
         results = yolo_model(img_path, conf=conf, iou=iou)
 
         result = results[0]
-        result.show()
         numbers_inf = [] # [0] - center, int, (x, y); [1] - line, bool, True - верхняя, False - нижняя
         centers = []
         for i, box in enumerate(result.boxes):
@@ -73,7 +71,6 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
 
         distance_for_line = 0
         distances = []
-        print(main_cls_name, second_cls_name)
         for i in range(len(centers)):
             x0, y0, class_name, id_number = centers[i]
             numerator = abs((x2 - x1) * (y1 - y0) - (x1 - x0) * (y2 - y1))
@@ -97,7 +94,6 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
             x1_, y1_, x2_, y2_ = [float(x) for x in box.xyxy[0].tolist()]  # [x1,y1,x2,y2]
             center_x = (x1_ + x2_)//2
             center_y = (y1_ + y2_)//2
-            print(center_x, center_y, int(box.cls[0]))
             if i in id_numbers:
                 up_line.append((center_x, int(box.cls[0])))
             else:
@@ -105,8 +101,6 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
 
         up_line = sorted(up_line, key=lambda x: x[0])
         down_line = sorted(down_line, key=lambda x: x[0])
-        print(up_line)
-        print(down_line)
 
         if (len(down_line) > 7 or len(down_line) <= 5):
             print("ОШИБКА детекции нижней строки", len(up_line), len(down_line))
@@ -127,8 +121,6 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
 
 
             date_str = day_1 + '.' + month_1 + '.' + year_1
-            print(day_1, day_2, day_3)
-            print(month_1, year_1)
             date_1 = datetime.strptime(date_str, "%d.%m.%y")
             days_in_current_month = calendar.monthrange(date_1.year, date_1.month)[1]
             date_2 = date_1 + timedelta(days=3)
