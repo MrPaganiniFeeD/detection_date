@@ -39,6 +39,97 @@ def parse_args():
 
     return p.parse_args()
 
+
+def validate_date_components(day_digits, month_digits, year_digits):
+    """Проверяет все компоненты даты с учётом високосных годов"""
+    if not (day_digits.isdigit() and month_digits.isdigit() and year_digits.isdigit()):
+        return False, "Компоненты должны состоять из цифр"
+    
+    try:
+        day = int(day_digits)
+        month = int(month_digits)
+        year = int(year_digits) + 2000
+    except ValueError:
+        return False, "Неверный формат чисел"
+    
+    if not (1 <= month <= 12):
+        return False, f"Невалидный месяц: {month}"
+    
+    current_year = datetime.now().year
+    if not (2000 <= year <= current_year):
+        return False, f"Невалидный год: {year} (допустимый диапазон: 1900-{current_year})"
+    
+
+    days_in_month = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    
+    def is_leap_year(y):
+        """Определяет, является ли год високосным"""
+        return (y % 4 == 0 and y % 100 != 0) or (y % 400 == 0)
+    
+    if month == 2 and is_leap_year(year):
+        max_days = 29
+    else:
+        max_days = days_in_month[month - 1]
+    
+    if not (1 <= day <= max_days):
+        month_names = [
+            "январе", "феврале", "марте", "апреле", "мае", "июне",
+            "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"
+        ]
+        month_name = month_names[month - 1]
+        
+        if month == 2 and is_leap_year(year):
+            return False, f"В феврале {year} года (високосный) может быть только 1-29 дней"
+        
+        return False, f"В {month_name} может быть только 1-{max_days} дней"
+    
+    if month == 2 and day == 29 and not is_leap_year(year):
+        return False, f"29 февраля может быть только в високосный год ({year} не високосный)"
+    
+    return True, f"Дата {day:02d}.{month:02d}.{year} валидна"
+
+def compute_date(date_str: str, number_date):
+    if number_date == 1:
+        date_1 = datetime.strptime(date_str, "%d.%m.%y")
+        date_2 = date_1 + timedelta(days=3)
+        date_3 = date_2 + timedelta(days=5)
+    elif number_date == 2:
+        date_2 = datetime.strptime(date_str, "%d.%m.%y")
+        date_1 = date_2 - timedelta(days=3)
+        date_3 = date_2 + timedelta(days=5)
+    elif number_date == 3:
+        date_3 = datetime.strptime(date_str, "%d.%m.%y")
+        date_2 = date_3 - timedelta(days=5)
+        date_1 = date_2 - timedelta(days=3)
+
+
+    data = {
+        "cooked": date_1.strftime("%d.%m.%y"),
+        "defrost": date_2.strftime("%d.%m.%y"), 
+        "write-off": date_3.strftime("%d.%m.%y")
+    }
+
+    return data
+
+def date_recognition(id_1, id_2, month, year, diff_numbers, up_line): # return result (true/false), next_step, data_str, message
+    if len(up_line) > id_2 + 1:
+        print(abs(up_line[id_1][0] - up_line[id_2][0]))
+        if abs(up_line[id_1][0] - up_line[id_2][0]) < diff_numbers:
+            day_1 = str(up_line[id_1][1]) + str(up_line[id_2][1])
+            date_str = day_1 + '.' + month + '.' + year
+            print(date_str)
+            is_valid, message = validate_date_components(day_1, month, year)
+            print("valid_message", message)
+            if is_valid:
+                return is_valid, 0, date_str, "Верно распознали дату"
+            else:
+                return False, 2, "-", "Неверно распознали дату"
+        else:
+            return False, 1,'-', "Цифры относятся к разным датам"
+    return False, 1, '-', "Ошибка. Вышли за пределы массива"
+    
+
+
 def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yolo_model: YOLO, iou: float=0.3, conf: float=0.4):
     image_paths = get_image_paths(images_dir)
     
@@ -47,6 +138,9 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
         results = yolo_model(img_path, conf=conf, iou=iou)
 
         result = results[0]
+        image = result.plot()
+        diff_number = image.shape[0] // 4
+        
         numbers_inf = [] # [0] - center, int, (x, y); [1] - line, bool, True - верхняя, False - нижняя
         centers = []
         for i, box in enumerate(result.boxes):
@@ -81,13 +175,12 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
             else:
                 distance_for_line = 0
             
-            if distance_for_line < 35:
+            if distance_for_line < 50:
                 distances.append((distance_for_line, id_number))
 
-        if len(distances) < 6:
-            print("ОШИБКА. ПРОПУСТИЛИ ЦИФРУ")
-            continue
-        id_numbers = [item[1] for item in sorted(distances)[:6]]
+
+
+        id_numbers = [item[1] for item in sorted(distances)]
         up_line = []
         down_line = []
         for i, box in enumerate(result.boxes):
@@ -95,12 +188,12 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
             center_x = (x1_ + x2_)//2
             center_y = (y1_ + y2_)//2
             if i in id_numbers:
-                up_line.append((center_x, int(box.cls[0])))
+                up_line.append((center_x, int(box.cls[0]), center_y))
             else:
-                down_line.append((center_x, int(box.cls[0])))
-
-
+                down_line.append((center_x, int(box.cls[0]), center_y))
         
+
+
         up_line = sorted(up_line, key=lambda x: x[0])
         down_line = sorted(down_line, key=lambda x: x[0])
 
@@ -109,37 +202,63 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
             continue
 
         try:
-            day_1 = str(up_line[0][1]) + str(up_line[1][1])
-            day_2 = str(up_line[2][1]) + str(up_line[3][1])
-            day_3 = str(up_line[4][1]) + str(up_line[5][1])
+            month = str(down_line[0][1]) + str(down_line[1][1])
+            year = str(down_line[2][1]) + str(down_line[3][1])
+            position = 0
+            data = 0
+            # Шаг 1. Проверяем первую дату
+            is_date, step, date, message = date_recognition(position, position + 1, month, year, diff_number, up_line)
+            print(message)
+            if is_date:
+                data = compute_date(date, 1)
+            else:
+                # Шаг 2. Проверяем вторую дату
+                position += step
+                print("ШАГ 2", position, up_line)
+                is_date, step, date, message = date_recognition(position, position + 1, month, year, diff_number, up_line)
+                print(message)
+                if is_date:
+                    data = compute_date(date, 2)
+                else:
+                    # Шаг 3. Проверяем трью дату
+                    position += step
+                    is_date, step, date, message = date_recognition(position, position + 1, month, year, diff_number, up_line)
+                    print(message)
+                    if is_date:
+                        data = compute_date(date, 3)
+                    else:
+                        print("Не удалось распознать не одну из дат")
+    
+                
 
-            month_1 = str(down_line[0][1]) + str(down_line[1][1])
-            year_1 = str(down_line[2][1]) + str(down_line[3][1])
+                
+                
+
+            start_point = (int(up_line[0][0]), int(up_line[0][2]))
+            end_point = (int(up_line[1][0]), int(up_line[1][2]))
+            print(start_point, end_point, up_line[0][0] - up_line[1][0])
+
             number_shipment = 0
             if len(down_line) == 6:
                 number_shipment = str(down_line[4][1]) + str(down_line[5][1])
             elif len(down_line) == 7:
                 number_shipment = str(down_line[4][1]) + str(down_line[5][1]) + str(down_line[6][1])
 
+            if data != 0:
+                print("data", data)
+                out_dir_json.mkdir(parents=True, exist_ok=True)
+                output_path_json = out_dir_json / f"{img_path.stem}.json"
+                print(output_path_json)
+                with open(output_path_json, 'w', encoding='utf-8') as f:
+                    json.dump(data, f, indent=2, ensure_ascii=False)
 
-            date_str = day_1 + '.' + month_1 + '.' + year_1
-            date_1 = datetime.strptime(date_str, "%d.%m.%y")
-            days_in_current_month = calendar.monthrange(date_1.year, date_1.month)[1]
-            date_2 = date_1 + timedelta(days=3)
-            date_3 = date_2 + timedelta(days=5)
-            data = {
-                "cooked": date_1.strftime("%d.%m.%y"),
-                "defrost": date_2.strftime("%d.%m.%y"), 
-                "write-off": date_3.strftime("%d.%m.%y")
-            }
-
-            
-            out_dir_json.mkdir(parents=True, exist_ok=True)
-            output_path_json = OUTDIR_JSON / f"{img_path.stem}.json"
-            with open(output_path_json, 'w', encoding='utf-8') as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
+        
+            else:
+                print("Не удалось распознать дату")
 
             annotated_frame = result.plot()
+        
+            #cv2.line(annotated_frame, start_point, end_point, (0, 0, 255), 5)
             out_dir_image.mkdir(parents=True, exist_ok=True)
 
             output_path = out_dir_image / img_path.name
@@ -149,6 +268,8 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
             print(f"  Ошибка обработки даты: {e}")
             continue
 
+
+    
 def main():
     args = parse_args()
     indir = Path(args.indir)
