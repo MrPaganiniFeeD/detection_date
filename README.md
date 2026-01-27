@@ -4,8 +4,9 @@
 
 Скрипт для автоматического распознавания дат на изображениях с использованием YOLO-модели. Система определяет цифры в двух строках и преобразует их в даты 
 
-![alt text](image.png)
-![alt text](out_dir/image/douth_768.png)
+![1image_with_line](https://github.com/user-attachments/assets/db41dfad-075b-404a-8470-6fcf7c0a3085)
+<img width="351" height="224" alt="douth_751" src="https://github.com/user-attachments/assets/b42d317b-6d06-4d4d-a0c9-a08692077a60" />
+
 
 ## 🚀 Быстрый старт
 
@@ -40,7 +41,7 @@ python detect_date.py --indir "data/images" --outdir_image "output/images" --out
 
 #### Вариант 2: Прямой запуск (измените пути в коде)
 
-Отредактируйте пути в начале скрипта и запустите:
+Отредактируйте пути в начале скрипта и запустите его
 
 
 ## ⚙️ Параметры командной строки
@@ -131,4 +132,6 @@ json
     
 3. **ValueError** - ошибка преобразования в дату
     
+
+
 
