@@ -140,7 +140,7 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
         result = results[0]
         image = result.plot()
         diff_number = image.shape[0] // 4
-        
+
         numbers_inf = [] # [0] - center, int, (x, y); [1] - line, bool, True - верхняя, False - нижняя
         centers = []
         for i, box in enumerate(result.boxes):
@@ -187,7 +187,7 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
             x1_, y1_, x2_, y2_ = [float(x) for x in box.xyxy[0].tolist()]  # [x1,y1,x2,y2]
             center_x = (x1_ + x2_)//2
             center_y = (y1_ + y2_)//2
-            if i in id_numbers:
+            if i in id_numbers and len(up_line) < 6:
                 up_line.append((center_x, int(box.cls[0]), center_y))
             else:
                 down_line.append((center_x, int(box.cls[0]), center_y))
@@ -199,6 +199,9 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
 
         if (len(down_line) > 7 or len(down_line) <= 5):
             print("ОШИБКА детекции нижней строки", len(up_line), len(down_line))
+            continue
+        if len(up_line) < 2:
+            print("ОШИБКА детекции верхней строки", len(up_line), len(down_line))
             continue
 
         try:
