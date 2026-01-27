@@ -236,29 +236,38 @@ def add_month(month):
 def find_division_points_on_line(x1, y1, x2, y2, height, width):
     """
     Находит точки деления линии на 4 равные части.
+    start_point всегда слева, end_point всегда справа.
     """
     if abs(x2 - x1) < 1e-6:
-        start_point = (int(x1), 0)
-        end_point = (int(x1), height)
+        if y1 < y2:
+            start_point = (int(x1), 0)
+            end_point = (int(x1), height)
+        else:
+            start_point = (int(x1), height)
+            end_point = (int(x1), 0)
     else:
         k = (y2 - y1) / (x2 - x1)
         b = y1 - k * x1
         
         points = []
         
+        # Левая граница (x = 0)
         y = b
         if 0 <= y <= height:
             points.append((0, int(y)))
         
+        # Правая граница (x = width)
         y = k * width + b
         if 0 <= y <= height:
             points.append((width, int(y)))
         
+        # Верхняя граница (y = 0)
         if abs(k) > 1e-6:
             x = -b / k
             if 0 <= x <= width:
                 points.append((int(x), 0))
         
+        # Нижняя граница (y = height)
         if abs(k) > 1e-6:
             x = (height - b) / k
             if 0 <= x <= width:
@@ -283,12 +292,15 @@ def find_division_points_on_line(x1, y1, x2, y2, height, width):
             start_point = (int(x1 - direction[0] * 1000), int(y1 - direction[1] * 1000))
             end_point = (int(x1 + direction[0] * 1000), int(y1 + direction[1] * 1000))
     
+    if start_point[0] > end_point[0]:
+        start_point, end_point = end_point, start_point
+    
     # Теперь делим найденную линию на 4 части
     return divide_line_into_quarters(start_point, end_point)
 
 
 
-def get_two_nearby_point(original_x, up_line):
+def get_two_nearby_point(original_x, l, r, up_line):
     minim_1 = 10**10
     index_1 = -1
 
@@ -296,13 +308,14 @@ def get_two_nearby_point(original_x, up_line):
     index_2 = -1
 
     for i in range(len(up_line)):
-        if abs(original_x - up_line[i][0]) <= minim_1:
+        print(abs(original_x - up_line[i][0]), up_line[i][1])
+        if abs(original_x - up_line[i][0]) <= minim_1 and l < up_line[i][0] < r:
             minim_2 = minim_1
             index_2 = index_1
 
             minim_1 = abs(original_x - up_line[i][0])
             index_1 = i
-        elif abs(original_x - up_line[i][0]) <= minim_2:
+        elif abs(original_x - up_line[i][0]) <= minim_2 and l < up_line[i][0] < r:
             minim_2 = abs(original_x - up_line[i][0])
             index_2 = i
 
@@ -386,6 +399,9 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
         up_line = sorted(up_line, key=lambda x: x[0])
         down_line = sorted(down_line, key=lambda x: x[0])
 
+        print(up_line)
+        print(down_line)
+
         if (len(down_line) > 7 or len(down_line) <= 3):
             print(up_line)
             print(down_line)
@@ -394,7 +410,7 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
         if len(up_line) < 2:
             print("ОШИБКА детекции верхней строки", len(up_line), len(down_line))
             continue
-
+        
         try:
             month = str(down_line[0][1]) + str(down_line[1][1])
             year = str(down_line[2][1]) + str(down_line[3][1])
@@ -402,14 +418,19 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
             data = 0
 
             # Шаг 1. Проверяем первую дату
-            date_1_ind_1, date_1_ind_2 = get_two_nearby_point(quarter_pt[0], up_line)
-            is_recognition_1, day_1 = date_recognition(date_1_ind_1, date_1_ind_2, month, year, diff_number, up_line)
+            date_1_ind_1, date_1_ind_2 = get_two_nearby_point(quarter_pt[0], 0, half_pt[0], up_line)
+            if date_1_ind_1 != -1 and  date_1_ind_2 != -1:
+                is_recognition_1, day_1 = date_recognition(date_1_ind_1, date_1_ind_2, month, year, diff_number, up_line)
+
             if is_recognition_1:
                 date_1_str = day_1 + '.' + month + '.' + year
                 is_date_1, message = validate_date_components(day_1, month, year)
+                print(date_1_str,message)
 
-            date_2_ind_1, date_2_ind_2 = get_two_nearby_point(half_pt[0], up_line)
-            is_recognition_2, day_2 = date_recognition(date_2_ind_1, date_2_ind_2, month, year, diff_number, up_line)
+            # Шаг 2. Проверяем вторую дату
+            date_2_ind_1, date_2_ind_2 = get_two_nearby_point(half_pt[0], quarter_pt[0], three_quarter_pt[0], up_line)
+            if date_2_ind_1 != -1 and  date_2_ind_2 != -1:
+                is_recognition_2, day_2 = date_recognition(date_2_ind_1, date_2_ind_2, month, year, diff_number, up_line)
             if is_recognition_2:
                 if int(day_2) - 3 <= 0:
                     month = add_month(month)
@@ -417,9 +438,13 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
                         year = str(int(year) + 1)
                 date_2_str = day_2 + '.' + month + '.' + year
                 is_date_2, message = validate_date_components(day_2, month, year)
+                print(date_2_str, message)
 
-            date_3_ind_1, date_3_ind_2 = get_two_nearby_point(three_quarter_pt[0], up_line)
-            is_recognition_3, day_3 = date_recognition(date_3_ind_1, date_3_ind_2, month, year, diff_number, up_line)
+
+            # Шаг 3. Проверяем третью дату
+            date_3_ind_1, date_3_ind_2 = get_two_nearby_point(three_quarter_pt[0], half_pt[0], image.shape[1], up_line)
+            if date_3_ind_1 != -1 and  date_3_ind_2 != -1:
+                is_recognition_3, day_3 = date_recognition(date_3_ind_1, date_3_ind_2, month, year, diff_number, up_line)
             if is_recognition_3:
                 if int(day_3) - 5 <= 0:
                     month = add_month(month)
@@ -427,6 +452,7 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
                         year = str(int(year) + 1)
                 date_3_str = day_3 + '.' + month + '.' + year
                 is_date_3, message = validate_date_components(day_3, month, year)
+                print(date_3_str, message)
             
 
             # all true (1, 1, 1)
@@ -445,21 +471,26 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
                     data = create_data(date_1, date_2, date_3)
                 # [1, 0, 1]
                 elif abs((date_1 - date_3).days) == 8 and abs((date_2 - date_3).days) != 5:
-                    # udpate date_1
+                    # udpate date_2
                     date_2 = date_1 + timedelta(days=3)
                     data = create_data(date_1, date_2, date_3)
                 # [1, 1, 0]
                 elif abs((date_1 - date_2).days) == 3 and abs((date_2 - date_3).days) != 5:
-                    # udpate date_1
+                    # udpate date_3
                     date_3 = date_2 + timedelta(days=5)
                     data = create_data(date_1, date_2, date_3)
-            else:
+            elif is_date_1 == True or is_date_2 == True or is_date_3 == True:
                 if is_date_1:
+                    print(is_date_1, "rec")
                     data = recovery_date(date_1_str, 1)
                 elif is_date_2:
                     data = recovery_date(date_2_str, 2)
                 elif is_date_3:
                     data = recovery_date(date_3_str, 3)
+            else:
+                print("Не распознал ни одной даты")
+                continue
+            
 
             number_shipment = 0
             if len(down_line) == 6:
@@ -479,7 +510,25 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
 
 
             annotated_frame = result.plot()
-            annotated_frame = draw_dates_on_image(annotated_frame, data)
+            if data != 0:
+                annotated_frame = draw_dates_on_image(annotated_frame, data)
+
+            points = division_points
+            colors = [(0, 255, 0), (255, 0, 0), (0, 255, 255)]  # Зеленый, Синий, Желтый
+            labels = ["1/4", "1/2", "3/4"]
+            
+            for i, (px, py) in enumerate(points):
+                cv2.circle(annotated_frame, (px, py), 8, colors[i], -1)
+                cv2.putText(annotated_frame, labels[i], (px+10, py-10), 
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, colors[i], 2)
+                
+                k = (y2 - y1) / (x2 - x1) if (x2 - x1) != 0 else float('inf')
+                if k != float('inf'):
+                    b = y1 - k * x1
+                    y_expected = k * px + b
+                    print(f"Точка {labels[i]}: ({px}, {py})")
+                    print(f"  Ожидаемая y: {y_expected:.1f}, Фактическая y: {py}")
+                    print(f"  Разница: {abs(py - y_expected):.1f}")
             #cv2.line(annotated_frame, start_point, end_point, (0, 0, 255), 5)
             out_dir_image.mkdir(parents=True, exist_ok=True)
 
