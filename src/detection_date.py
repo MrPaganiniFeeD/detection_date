@@ -99,6 +99,8 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
             else:
                 down_line.append((center_x, int(box.cls[0])))
 
+
+        
         up_line = sorted(up_line, key=lambda x: x[0])
         down_line = sorted(down_line, key=lambda x: x[0])
 
