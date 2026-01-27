@@ -28,9 +28,10 @@ pip install -r requirements.txt
 
 Разместите файл модели YOLO (формат `.pt` или `.onnx`) в папке `weight/`:
 
-text
+```text
 weight/
 └── best.pt
+```
 
 ### 3. Запуск обработки
 
@@ -59,9 +60,9 @@ python detect_date.py --indir "data/images" --outdir_image "output/images" --out
 
 ## 📁 Структура проекта
 
-text
+```text
 
-project/
+detection_date/
 ├── detect_date.py          # Основной скрипт
 ├── weight/
 │   └── best.pt            # Модель YOLO
@@ -71,6 +72,7 @@ project/
 │   ├── images/            # Размеченные изображения
 │   └── json/              # JSON результаты
 └── README.md
+```
 
 ## 📊 Формат выходных данных
 
@@ -133,6 +135,7 @@ json
     
 3. **ValueError** - ошибка преобразования в дату
     
+
 
 
 
