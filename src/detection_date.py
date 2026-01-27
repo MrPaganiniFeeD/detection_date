@@ -11,14 +11,14 @@ from typing import List, Tuple, Optional
 from datetime import datetime, date, timedelta, time
 
 
-INDIR = Path(r"C:\Users\Egor\My projects\detect-date\data\Photoes 25.01-20260125T151623Z-1-001\test")
-OUTDIR_IMAGE = Path(r"C:\Users\Egor\My projects\detect-date\out_dir\image")
-OUTDIR_JSON = Path(r"C:\Users\Egor\My projects\detect-date\out_dir\json")
-YOLO_PATH = Path(r"C:\Users\Egor\My projects\detect-date\weight\best (9).pt")
+INDIR = Path(r"\\192.168.0.103\CoLab\CS Folders\Learning data\dought")
+OUTDIR_IMAGE = Path(r"..\out_dir\image")
+OUTDIR_JSON = Path(r"..\out_dir\json")
+YOLO_PATH = Path(r"..\weight\detect_date_v1.onnx")
 
 CONF = 0.3
 IOU = 0.3
-SAVE_DETECTION = True
+SAVE_DETECTION = False
 
 
 VALID_EXTS = {'.jpg', '.jpeg', '.png'}
@@ -43,12 +43,12 @@ def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yo
     image_paths = get_image_paths(images_dir)
     
     print(f"Обработка {len(image_paths)} файлов...")
-    for img_path in image_paths:
+    for img_path in image_paths[:10]:
         print(img_path.name)
         results = yolo_model(img_path, conf=conf, iou=iou)
 
         result = results[0]
-        result.show()
+        # result.show()
         numbers_inf = [] # [0] - center, int, (x, y); [1] - line, bool, True - верхняя, False - нижняя
         centers = []
         for i, box in enumerate(result.boxes):
@@ -170,7 +170,8 @@ def main():
     detection_date(indir, outdir_img, outdir_json, model)
 
 if __name__ == "__main__":
-    main()
+    # main()
 
-#model = YOLO(YOLO_PATH)
-#detection_date(INDIR, OUTDIR_IMAGE, OUTDIR_JSON, model)
+    model = YOLO(YOLO_PATH)
+    detection_date(INDIR, OUTDIR_IMAGE, OUTDIR_JSON, model)
+
