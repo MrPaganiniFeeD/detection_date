@@ -38,7 +38,7 @@ weight/
 #### Вариант 1: Использование аргументов командной строки
 
 ```bash
-python detect_date.py --indir "data/images" --outdir_image "output/images" --outdir_json "output/json"
+python src/detect_date.py --indir "data/images" --outdir_image "output/images" --outdir_json "output/json"
 ```
 
 #### Вариант 2: Прямой запуск (измените пути в коде)
@@ -135,6 +135,7 @@ json
     
 3. **ValueError** - ошибка преобразования в дату
     
+
 
 
 
