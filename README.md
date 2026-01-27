@@ -4,8 +4,9 @@
 
 Скрипт для автоматического распознавания дат на изображениях с использованием YOLO-модели. Система определяет цифры в двух строках и преобразует их в даты 
 
-![1image_with_line](https://github.com/user-attachments/assets/db41dfad-075b-404a-8470-6fcf7c0a3085)
-<img width="351" height="224" alt="douth_751" src="https://github.com/user-attachments/assets/b42d317b-6d06-4d4d-a0c9-a08692077a60" />
+![detection](douth_775.png)
+![line](image.png)
+
 
 
 ## 🚀 Быстрый старт
@@ -132,6 +133,7 @@ json
     
 3. **ValueError** - ошибка преобразования в дату
     
+
 
 
 
