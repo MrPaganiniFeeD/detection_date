@@ -1,3 +1,4 @@
+import re
 import sys
 import cv2
 import json
@@ -11,12 +12,12 @@ from typing import List, Tuple, Optional
 from datetime import datetime, date, timedelta, time
 
 
-INDIR = Path(r"\\192.168.0.103\CoLab\CS Folders\Learning data\dought")
+INDIR = Path(r"\\192.168.0.103\CoLab\CS Folders\Learning data\dought\2 pack TEST")
 OUTDIR_IMAGE = Path(r"..\out_dir\image")
 OUTDIR_JSON = Path(r"..\out_dir\json")
-YOLO_PATH = Path(r"..\weight\detect_date_v1.onnx")
+YOLO_PATH = Path(r"..\weight\detect_date_v1.onnx", task ="detect")
 
-CONF = 0.3
+CONF = 0.5
 IOU = 0.3
 SAVE_DETECTION = False
 
@@ -190,6 +191,7 @@ def divide_line_into_quarters(start_point, end_point):
 
 def create_data(date_1, date_2, date_3):
     data = {
+        "OK": True,
         "cooked": date_1.strftime("%d.%m.%y"),
         "defrost": date_2.strftime("%d.%m.%y"),
         "write-off": date_3.strftime("%d.%m.%y")
@@ -217,7 +219,7 @@ def recovery_date(date_str: str, number_date):
     return data
 
 def date_recognition(id_1, id_2, month, year, diff_numbers, up_line): # return result (true/false), day
-    print(abs(up_line[id_1][0] - up_line[id_2][0]))
+    # print(abs(up_line[id_1][0] - up_line[id_2][0]))
     if abs(up_line[id_1][0] - up_line[id_2][0]) < diff_numbers:
         day = str(up_line[id_1][1]) + str(up_line[id_2][1])
         return True, day
@@ -308,7 +310,7 @@ def get_two_nearby_point(original_x, l, r, up_line):
     index_2 = -1
 
     for i in range(len(up_line)):
-        print(abs(original_x - up_line[i][0]), up_line[i][1])
+        # print(abs(original_x - up_line[i][0]), up_line[i][1])
         if abs(original_x - up_line[i][0]) <= minim_1 and l < up_line[i][0] < r:
             minim_2 = minim_1
             index_2 = index_1
@@ -327,219 +329,269 @@ def get_two_nearby_point(original_x, l, r, up_line):
 
 def detection_date(images_dir: Path, out_dir_image: Path, out_dir_json: Path, yolo_model: YOLO, iou: float=0.3, conf: float=0.4):
     image_paths = get_image_paths(images_dir)
-
+    c = 1
+    st = datetime.now()
     print(f"Обработка {len(image_paths)} файлов...")
     for img_path in image_paths:
-        results = yolo_model(img_path, conf=conf, iou=0.6)
-
-        result = results[0]
-        image = result.plot()
-        diff_number = image.shape[0] // 4 # расстояние между двумя цифрами
-
-        numbers_inf = [] # [0] - center, int, (x, y); [1] - line, bool, True - верхняя, False - нижняя
-        centers = []
-        for i, box in enumerate(result.boxes):
-            x1, y1, x2, y2 = [float(x) for x in box.xyxy[0].tolist()]  # [x1,y1,x2,y2]
-            center_x = (x1 + x2)//2
-            center_y = (y1 + y2)//2
-            centers.append((center_x, center_y, int(box.cls[0]), i))
-
-        idx_min = -1
-        minim = 10**6
-        centers = sorted(centers, key=lambda x: x[1])
-        main_x, main_y, main_cls_name, id_main = centers[0]
-        for i in range(1, len(centers)):
-            x, y, cls_name, id_box = centers[i]
-            distance = ((main_x - x) ** 2 + (main_y - y) ** 2) ** 0.5
-            if distance < minim:
-                minim = distance
-                idx_min = i
-
-        x1, y1 = main_x, main_y
-        x2, y2, second_cls_name = centers[idx_min][0], centers[idx_min][1], centers[idx_min][2]
-
-
-        x1, y1, x2, y2 = float(x1), float(y1), float(x2), float(y2)
-
-        division_points = find_division_points_on_line(x1, y1, x2, y2, image.shape[0], image.shape[1])
-        quarter_pt, half_pt, three_quarter_pt = division_points
-
-
-        distance_for_line = 0
-        distances = []
-        for i in range(len(centers)):
-            x0, y0, class_name, id_number = centers[i]
-            numerator = abs((x2 - x1) * (y1 - y0) - (x1 - x0) * (y2 - y1))
-            denominator = math.sqrt((x2 - x1)**2 + (y2 - y1)**2)
-
-            if denominator != 0:
-                distance_for_line = numerator / denominator
-            else:
-                distance_for_line = 0
-            
-            if distance_for_line < 50:
-                distances.append((distance_for_line, id_number))
-
-
-
-        id_numbers = [item[1] for item in sorted(distances)]
-        up_line = []
-        down_line = []
-        for i, box in enumerate(result.boxes):
-            x1_, y1_, x2_, y2_ = [float(x) for x in box.xyxy[0].tolist()]  # [x1,y1,x2,y2]
-            center_x = (x1_ + x2_)//2
-            center_y = (y1_ + y2_)//2
-            if i in id_numbers and len(up_line) < 6:
-                up_line.append((center_x, int(box.cls[0])))
-            else:
-                down_line.append((center_x, int(box.cls[0])))
-
-
-
-        up_line = sorted(up_line, key=lambda x: x[0])
-        down_line = sorted(down_line, key=lambda x: x[0])
-
-        print(up_line)
-        print(down_line)
-
-        if (len(down_line) > 7 or len(down_line) <= 3):
-            print(up_line)
-            print(down_line)
-            print("ОШИБКА детекции нижней строки", len(up_line), len(down_line))
-            continue
-        if len(up_line) < 2:
-            print("ОШИБКА детекции верхней строки", len(up_line), len(down_line))
-            continue
-
+        print(img_path)
         try:
-            month = str(down_line[0][1]) + str(down_line[1][1])
-            year = str(down_line[2][1]) + str(down_line[3][1])
-            position = 0
-            data = 0
+            orig_img = cv2.imread(str(img_path))
+            res = OCR_dought(yolo_model, img_path, orig_img)
 
-            # Шаг 1. Проверяем первую дату
-            date_1_ind_1, date_1_ind_2 = get_two_nearby_point(quarter_pt[0], 0, half_pt[0], up_line)
-            if date_1_ind_1 != -1 and  date_1_ind_2 != -1:
-                is_recognition_1, day_1 = date_recognition(date_1_ind_1, date_1_ind_2, month, year, diff_number, up_line)
+            print(res)
+        except Exception as e:
+            with open(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERRCODE_TXT{img_path.name}.txt',
+                      'w') as f:
+                f.write(f"{e }")
+            cv2.imwrite(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_{img_path.name}', orig_img)
+            print(e)
 
-            if is_recognition_1:
-                date_1_str = day_1 + '.' + month + '.' + year
-                is_date_1, message = validate_date_components(day_1, month, year)
-                print(date_1_str,message)
+        c+=1
+    print((datetime.now() - st).total_seconds()/c)
+def OCR_dought(yolo_model, img_path,orig_img , conf = 0.5):
+            result = {"OK": False}
+            results = yolo_model(img_path, conf=conf, iou=0.6, verbose=False)
+            # img_name = re.sub(r'[^dought_.*]','', img_path)
+            # print(img_name)
+            result = results[0]
 
-            # Шаг 2. Проверяем вторую дату
-            date_2_ind_1, date_2_ind_2 = get_two_nearby_point(half_pt[0], quarter_pt[0], three_quarter_pt[0], up_line)
-            if date_2_ind_1 != -1 and  date_2_ind_2 != -1:
-                is_recognition_2, day_2 = date_recognition(date_2_ind_1, date_2_ind_2, month, year, diff_number, up_line)
-            if is_recognition_2:
-                if int(day_2) - 3 <= 0:
-                    month = add_month(month)
-                    if month == "1":
-                        year = str(int(year) + 1)
-                date_2_str = day_2 + '.' + month + '.' + year
-                is_date_2, message = validate_date_components(day_2, month, year)
-                print(date_2_str, message)
+            image = result.plot()
 
+            diff_number = image.shape[0] // 4  # расстояние между двумя цифрами
 
-            # Шаг 3. Проверяем третью дату
-            date_3_ind_1, date_3_ind_2 = get_two_nearby_point(three_quarter_pt[0], half_pt[0], image.shape[1], up_line)
-            if date_3_ind_1 != -1 and  date_3_ind_2 != -1:
-                is_recognition_3, day_3 = date_recognition(date_3_ind_1, date_3_ind_2, month, year, diff_number, up_line)
-            if is_recognition_3:
-                if int(day_3) - 5 <= 0:
-                    month = add_month(month)
-                    if month == "1":
-                        year = str(int(year) + 1)
-                date_3_str = day_3 + '.' + month + '.' + year
-                is_date_3, message = validate_date_components(day_3, month, year)
-                print(date_3_str, message)
+            numbers_inf = []  # [0] - center, int, (x, y); [1] - line, bool, True - верхняя, False - нижняя
+            centers = []
+            for i, box in enumerate(result.boxes):
+                x1, y1, x2, y2 = [float(x) for x in box.xyxy[0].tolist()]  # [x1,y1,x2,y2]
+                center_x = (x1 + x2) // 2
+                center_y = (y1 + y2) // 2
+                centers.append((center_x, center_y, int(box.cls[0]), i))
 
+            idx_min = -1
+            minim = 10 ** 6
+            centers = sorted(centers, key=lambda x: x[1])
+            main_x, main_y, main_cls_name, id_main = centers[0]
+            for i in range(1, len(centers)):
+                x, y, cls_name, id_box = centers[i]
+                distance = ((main_x - x) ** 2 + (main_y - y) ** 2) ** 0.5
+                if distance < minim:
+                    minim = distance
+                    idx_min = i
 
-            # all true (1, 1, 1)
-            if is_date_1 and is_date_2 and is_date_3:
-                # all corrected
-                print(date_1_str)
-                date_1 = datetime.strptime(date_1_str, "%d.%m.%y")
-                date_2 = datetime.strptime(date_2_str, "%d.%m.%y")
-                date_3 = datetime.strptime(date_3_str, "%d.%m.%y")
-                if abs((date_1 - date_2).days) == 3 and abs((date_2 - date_3).days) == 5:
-                    data = create_data(date_1, date_2, date_3)
-                # [0, 1, 1]
-                elif abs((date_1 - date_2).days) != 3 and abs((date_2 - date_3).days) == 5:
-                    # udpate date_1
-                    date_1 = date_2 - timedelta(days=3)
-                    data = create_data(date_1, date_2, date_3)
-                # [1, 0, 1]
-                elif abs((date_1 - date_3).days) == 8 and abs((date_2 - date_3).days) != 5:
-                    # udpate date_2
-                    date_2 = date_1 + timedelta(days=3)
-                    data = create_data(date_1, date_2, date_3)
-                # [1, 1, 0]
-                elif abs((date_1 - date_2).days) == 3 and abs((date_2 - date_3).days) != 5:
-                    # udpate date_3
-                    date_3 = date_2 + timedelta(days=5)
-                    data = create_data(date_1, date_2, date_3)
-            elif is_date_1 == True or is_date_2 == True or is_date_3 == True:
-                if is_date_1:
-                    print(is_date_1, "rec")
-                    data = recovery_date(date_1_str, 1)
-                elif is_date_2:
-                    data = recovery_date(date_2_str, 2)
-                elif is_date_3:
-                    data = recovery_date(date_3_str, 3)
-            else:
-                print("Не распознал ни одной даты")
-                continue
+            x1, y1 = main_x, main_y
+            x2, y2, second_cls_name = centers[idx_min][0], centers[idx_min][1], centers[idx_min][2]
 
+            x1, y1, x2, y2 = float(x1), float(y1), float(x2), float(y2)
 
-            number_shipment = 0
-            if len(down_line) == 6:
-                number_shipment = str(down_line[4][1]) + str(down_line[5][1])
-            elif len(down_line) == 7:
-                number_shipment = str(down_line[4][1]) + str(down_line[5][1]) + str(down_line[6][1])
+            division_points = find_division_points_on_line(x1, y1, x2, y2, image.shape[0], image.shape[1])
+            quarter_pt, half_pt, three_quarter_pt = division_points
 
-            if data != 0:
-                print("data", data)
-                out_dir_json.mkdir(parents=True, exist_ok=True)
-                output_path_json = out_dir_json / f"{img_path.stem}.json"
-                print(output_path_json)
-                with open(output_path_json, 'w', encoding='utf-8') as f:
-                    json.dump(data, f, indent=2, ensure_ascii=False)
-            else:
-                print("Не удалось распознать дату")
+            distance_for_line = 0
+            distances = []
+            for i in range(len(centers)):
+                x0, y0, class_name, id_number = centers[i]
+                numerator = abs((x2 - x1) * (y1 - y0) - (x1 - x0) * (y2 - y1))
+                denominator = math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2)
 
+                if denominator != 0:
+                    distance_for_line = numerator / denominator
+                else:
+                    distance_for_line = 0
 
-            annotated_frame = result.plot()
-            if data != 0:
-                annotated_frame = draw_dates_on_image(annotated_frame, data)
+                if distance_for_line < 50:
+                    distances.append((distance_for_line, id_number))
 
-            points = division_points
-            colors = [(0, 255, 0), (255, 0, 0), (0, 255, 255)]  # Зеленый, Синий, Желтый
-            labels = ["1/4", "1/2", "3/4"]
+            id_numbers = [item[1] for item in sorted(distances)]
+            up_line = []
+            down_line = []
+            for i, box in enumerate(result.boxes):
+                x1_, y1_, x2_, y2_ = [float(x) for x in box.xyxy[0].tolist()]  # [x1,y1,x2,y2]
+                center_x = (x1_ + x2_) // 2
+                center_y = (y1_ + y2_) // 2
+                if i in id_numbers and len(up_line) < 6:
+                    up_line.append((center_x, int(box.cls[0])))
+                else:
+                    down_line.append((center_x, int(box.cls[0])))
 
-            for i, (px, py) in enumerate(points):
-                cv2.circle(annotated_frame, (px, py), 8, colors[i], -1)
-                cv2.putText(annotated_frame, labels[i], (px+10, py-10),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, colors[i], 2)
+            up_line = sorted(up_line, key=lambda x: x[0])
+            down_line = sorted(down_line, key=lambda x: x[0])
 
-                k = (y2 - y1) / (x2 - x1) if (x2 - x1) != 0 else float('inf')
-                if k != float('inf'):
-                    b = y1 - k * x1
-                    y_expected = k * px + b
-                    print(f"Точка {labels[i]}: ({px}, {py})")
-                    print(f"  Ожидаемая y: {y_expected:.1f}, Фактическая y: {py}")
-                    print(f"  Разница: {abs(py - y_expected):.1f}")
-            #cv2.line(annotated_frame, start_point, end_point, (0, 0, 255), 5)
-            out_dir_image.mkdir(parents=True, exist_ok=True)
+            # print(up_line)
+            # print(down_line)
 
-            output_path = out_dir_image / img_path.name
-            cv2.imwrite(output_path, annotated_frame)
+            if (len(down_line) > 7 or len(down_line) <= 3):
+                print(up_line)
+                print(down_line)
+                print("ОШИБКА детекции нижней строки", len(up_line), len(down_line))
+                # print(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_{img_path}.png')
+                with open(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_TXT{img_path.name}.txt', 'w') as f:
+                    f.write(f"ОШИБКА детекции нижней строки, {len(up_line)}, {len(down_line)}")
+                cv2.imwrite(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_{img_path.name}', orig_img)
+                cv2.imwrite(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_ANN{img_path.name}', image)
+                cv2.imshow("image", image)
+                cv2.waitKey(0)
+                cv2.destroyAllWindows()
+                return result
+            if len(up_line) < 2:
+                print("ОШИБКА детекции верхней строки", len(up_line), len(down_line))
+                with open(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_TXT{img_path.name}.txt', 'w') as f:
+                    f.write(f"ОШИБКА детекции верхней строки, {len(up_line)}, {len(down_line)}")
+                cv2.imwrite(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_{img_path.name}', orig_img)
+                cv2.imwrite(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_ANN{img_path.name}', image)
+                cv2.imshow("image", image)
+                cv2.waitKey(0)
+                cv2.destroyAllWindows()
+                return result
 
-        except ValueError as e:
-            print(f"  Ошибка обработки даты: {e}")
-            continue
+            try:
+                month = str(down_line[0][1]) + str(down_line[1][1])
+                year = str(down_line[2][1]) + str(down_line[3][1])
+                position = 0
+                data = 0
 
+                # Шаг 1. Проверяем первую дату
+                date_1_ind_1, date_1_ind_2 = get_two_nearby_point(quarter_pt[0], 0, half_pt[0], up_line)
+                if date_1_ind_1 != -1 and date_1_ind_2 != -1:
+                    is_recognition_1, day_1 = date_recognition(date_1_ind_1, date_1_ind_2, month, year, diff_number,
+                                                               up_line)
 
+                if is_recognition_1:
+                    date_1_str = day_1 + '.' + month + '.' + year
+                    is_date_1, message = validate_date_components(day_1, month, year)
+                    # print(date_1_str, message)
+
+                # Шаг 2. Проверяем вторую дату
+                date_2_ind_1, date_2_ind_2 = get_two_nearby_point(half_pt[0], quarter_pt[0], three_quarter_pt[0],
+                                                                  up_line)
+                if date_2_ind_1 != -1 and date_2_ind_2 != -1:
+                    is_recognition_2, day_2 = date_recognition(date_2_ind_1, date_2_ind_2, month, year, diff_number,
+                                                               up_line)
+                if is_recognition_2:
+                    if int(day_2) - 3 <= 0:
+                        month = add_month(month)
+                        if month == "1":
+                            year = str(int(year) + 1)
+                    date_2_str = day_2 + '.' + month + '.' + year
+                    is_date_2, message = validate_date_components(day_2, month, year)
+                    # print(date_2_str, message)
+
+                # Шаг 3. Проверяем третью дату
+                date_3_ind_1, date_3_ind_2 = get_two_nearby_point(three_quarter_pt[0], half_pt[0], image.shape[1],
+                                                                  up_line)
+                if date_3_ind_1 != -1 and date_3_ind_2 != -1:
+                    is_recognition_3, day_3 = date_recognition(date_3_ind_1, date_3_ind_2, month, year, diff_number,
+                                                               up_line)
+                if is_recognition_3:
+                    if int(day_3) - 5 <= 0:
+                        month = add_month(month)
+                        if month == "1":
+                            year = str(int(year) + 1)
+                    date_3_str = day_3 + '.' + month + '.' + year
+                    is_date_3, message = validate_date_components(day_3, month, year)
+                    # print(date_3_str, message)
+
+                # all true (1, 1, 1)
+                if is_date_1 and is_date_2 and is_date_3:
+                    # all corrected
+                    # print(date_1_str)
+                    date_1 = datetime.strptime(date_1_str, "%d.%m.%y")
+                    date_2 = datetime.strptime(date_2_str, "%d.%m.%y")
+                    date_3 = datetime.strptime(date_3_str, "%d.%m.%y")
+                    if abs((date_1 - date_2).days) == 3 and abs((date_2 - date_3).days) == 5:
+                        data = create_data(date_1, date_2, date_3)
+                    # [0, 1, 1]
+                    elif abs((date_1 - date_2).days) != 3 and abs((date_2 - date_3).days) == 5:
+                        # udpate date_1
+                        date_1 = date_2 - timedelta(days=3)
+                        data = create_data(date_1, date_2, date_3)
+                    # [1, 0, 1]
+                    elif abs((date_1 - date_3).days) == 8 and abs((date_2 - date_3).days) != 5:
+                        # udpate date_2
+                        date_2 = date_1 + timedelta(days=3)
+                        data = create_data(date_1, date_2, date_3)
+                    # [1, 1, 0]
+                    elif abs((date_1 - date_2).days) == 3 and abs((date_2 - date_3).days) != 5:
+                        # udpate date_3
+                        date_3 = date_2 + timedelta(days=5)
+                        data = create_data(date_1, date_2, date_3)
+                elif is_date_1 == True or is_date_2 == True or is_date_3 == True:
+                    if is_date_1:
+                        # print(is_date_1, "rec")
+                        data = recovery_date(date_1_str, 1)
+                    elif is_date_2:
+                        data = recovery_date(date_2_str, 2)
+                    elif is_date_3:
+                        data = recovery_date(date_3_str, 3)
+                else:
+                    print("Не распознал ни одной даты")
+                    with open(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_TXT{img_path.name}.txt',
+                              'w') as f:
+                        f.write(f"Не распознал ни одной даты")
+                    cv2.imwrite(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_{img_path.name}', orig_img)
+                    cv2.imwrite(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_ANN{img_path.name}',
+                                image)
+                    cv2.imshow("image", image)
+                    cv2.waitKey(0)
+                    cv2.destroyAllWindows()
+                    return result
+
+                number_shipment = 0
+                if len(down_line) == 6:
+                    number_shipment = str(down_line[4][1]) + str(down_line[5][1])
+                elif len(down_line) == 7:
+                    number_shipment = str(down_line[4][1]) + str(down_line[5][1]) + str(down_line[6][1])
+
+                if data != 0:
+                    # print("data", data)
+                    return data
+                    # out_dir_json.mkdir(parents=True, exist_ok=True)
+                    # output_path_json = out_dir_json / f"{img_path.stem}.json"
+                    # print(output_path_json)
+                    # with open(output_path_json, 'w', encoding='utf-8') as f:
+                    #     json.dump(data, f, indent=2, ensure_ascii=False)
+                else:
+                    print("Не удалось распознать дату")
+                    print(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_{img_path}.png')
+                    with open(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_TXT{img_path.name}.txt',
+                              'w') as f:
+                        f.write(f"Не удалось распознать дату")
+                    cv2.imwrite(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_{img_path.name}', orig_img)
+                    cv2.imwrite(f'//192.168.0.103/CoLab/CS Folders/Learning data/ERR_dought/ERR_ANN{img_path.name}',
+                                image)
+                    cv2.imshow("image", image)
+                    cv2.waitKey(0)
+                    cv2.destroyAllWindows()
+                    return result
+
+                # annotated_frame = result.plot()
+                # if data != 0:
+                #     annotated_frame = draw_dates_on_image(annotated_frame, data)
+                #
+                # points = division_points
+                # colors = [(0, 255, 0), (255, 0, 0), (0, 255, 255)]  # Зеленый, Синий, Желтый
+                # labels = ["1/4", "1/2", "3/4"]
+                #
+                # for i, (px, py) in enumerate(points):
+                #     cv2.circle(annotated_frame, (px, py), 8, colors[i], -1)
+                #     cv2.putText(annotated_frame, labels[i], (px + 10, py - 10),
+                #                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, colors[i], 2)
+                #
+                #     k = (y2 - y1) / (x2 - x1) if (x2 - x1) != 0 else float('inf')
+                #     if k != float('inf'):
+                #         b = y1 - k * x1
+                #         y_expected = k * px + b
+                #         print(f"Точка {labels[i]}: ({px}, {py})")
+                #         print(f"  Ожидаемая y: {y_expected:.1f}, Фактическая y: {py}")
+                #         print(f"  Разница: {abs(py - y_expected):.1f}")
+                # cv2.line(annotated_frame, start_point, end_point, (0, 0, 255), 5)
+                # out_dir_image.mkdir(parents=True, exist_ok=True)
+
+                # output_path = out_dir_image / img_path.name
+                # cv2.imwrite(output_path, annotated_frame)
+
+            except ValueError as e:
+                print(f"  Ошибка обработки даты: {e}")
+                return
 
 def main():
     args = parse_args()
